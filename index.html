@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Chandelier Daun 360</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="Penampil interaktif 360 derajat untuk chandelier daun kaca, diameter 180 cm dan tinggi 420 cm. Mode Produk memutar render chandelier dari tiga sudut. Mode Di Rumah menampilkan panorama interior dari empat posisi, siang dan malam.">
+<style>
+:root{--bg:#171513;--ink:#f3ede3;--mute:#b9afa1;--line:#4a433a;--gold:#d9a94e;--panel:#211e1a}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Optima,Candara,"Gill Sans","Noto Sans",sans-serif;overflow:hidden;overscroll-behavior:none}
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(20px,env(safe-area-inset-right)) 12px max(20px,env(safe-area-inset-left));background:var(--bg);z-index:2}
+h1{font-size:21px;font-weight:500;line-height:1.15}
+header p{color:var(--mute);font-size:14px}
+#stage{position:relative;overflow:hidden;touch-action:none;cursor:grab;outline-offset:-3px}
+#stage.drag{cursor:grabbing}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:0 16px;cursor:pointer;border-radius:4px;white-space:nowrap}
+button:hover{background:#2e2923}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#171513}
+#mode button[aria-pressed=true]{background:var(--gold);color:#171513}
+footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;padding:12px 16px max(14px,env(safe-area-inset-bottom));background:var(--bg);z-index:2}
+.grp{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px}
+#msg{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(23,21,19,.86);padding:8px 14px;border-radius:4px;font-size:15px;pointer-events:none;text-align:center;max-width:90%;transition:opacity .3s}
+#msg.off{opacity:0}
+@media(max-width:640px){header{padding-top:10px;gap:10px}h1{font-size:18px}header p{font-size:13px}button{padding:0 12px;font-size:15px}footer{padding-left:8px;padding-right:8px;gap:8px}.grp{display:contents}#auto,#aim,#fs{padding:0 8px}#spots button{padding:0 9px;font-size:14px}}
+@media(max-height:480px){header{padding-top:6px;padding-bottom:6px}footer{padding-top:6px;padding-bottom:6px;flex-wrap:nowrap}.grp{flex-wrap:nowrap}header p{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div><h1>Chandelier Daun</h1><p>Diameter 180 cm, tinggi 420 cm</p></div>
+<div class="seg" id="mode" role="group" aria-label="Mode tampilan"><button data-v="produk" aria-pressed="true">Produk</button><button data-v="rumah" aria-pressed="false">Di Rumah</button></div></header>
+<main id="stage" tabindex="0" aria-label="Tampilan 360 derajat. Tombol panah untuk memutar, plus dan minus untuk zoom."><canvas id="c2"></canvas><canvas id="gl" hidden></canvas><div id="msg" role="status"></div></main>
+<footer>
+<div class="grp" id="ctlP"><div class="seg" id="views" role="group" aria-label="Sudut produk"><button data-v="full" aria-pressed="true">Utuh</button><button data-v="below" aria-pressed="false">Dari bawah</button><button data-v="close" aria-pressed="false">Detail daun</button></div><button id="auto" aria-pressed="false">Putar otomatis</button></div>
+<div class="grp" id="ctlR" hidden><div class="seg" id="spots" role="group" aria-label="Posisi berdiri"><button data-v="living" aria-pressed="true">Ruang tamu</button><button data-v="under" aria-pressed="false">Di bawah lampu</button><button data-v="dining" aria-pressed="false">Ruang makan</button><button data-v="mezz" aria-pressed="false">Lantai 2</button></div><div class="seg" id="time" role="group" aria-label="Suasana"><button data-v="siang" aria-pressed="false">Siang</button><button data-v="malam" aria-pressed="true">Malam</button></div><button id="aim">Lihat chandelier</button></div>
+<button id="fs">Layar penuh</button></footer>
+<script>
+'use strict';
+const $=q=>document.querySelector(q),N=72,stage=$('#stage'),c2=$('#c2'),glc=$('#gl'),g2=c2.getContext('2d'),msg=$('#msg');
+const src=(p,type)=>{const e=document.getElementById('d:'+p);if(!e)return p;const b=atob(e.textContent),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);e.remove();return URL.createObjectURL(new Blob([u],{type}))};
+let mode='produk',view='full',spot='living',time='malam',auto=false,used={},dirty=true,mt;
+function say(t,ms){clearTimeout(mt);msg.textContent=t;msg.classList.toggle('off',!t);if(ms)mt=setTimeout(()=>msg.classList.add('off'),ms)}
+function hint(){if(used[mode])say('');else say(mode==='produk'?'Geser untuk memutar':'Geser untuk melihat sekeliling')}
+/* produk: 72 frame per sudut */
+const PARTS={full:['full-1.json'],below:['below-1.json'],close:['close-1.json','close-2.json','close-3.json']},sets={};let ang=0,vel=0,zoom=1,px=0,py=0,last=null;
+function load(v){if(sets[v])return sets[v];const s=sets[v]={im:[],ok:0,bad:0};
+ const order=[...Array(N).keys()].sort((a,b)=>(a%8?1:0)-(b%8?1:0)||a-b);let k=0;
+ const next=()=>{if(k>=N)return;const i=order[k++],im=new Image();im.onload=()=>{s.im[i]=im;s.ok++;if(v===view&&mode==='produk'){dirty=true;if(s.ok+s.bad===N)(s.bad?say(s.bad+' gambar gagal dimuat. Muat ulang halaman.'):hint())}next()};im.onerror=()=>{s.bad++;if(s.ok+s.bad===N&&v===view)say('Sebagian gambar gagal dimuat. Muat ulang halaman.');next()};const u=Uint8Array.from(atob(s.b[i]),c=>c.charCodeAt(0));s.b[i]=0;im.src=URL.createObjectURL(new Blob([u],{type:'image/webp'}))};
+ Promise.all(PARTS[v].map(p=>fetch(p).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(d=>{s.b=d.flat();for(let j=0;j<8;j++)next()}).catch(()=>{if(v===view&&mode==='produk')say('Gambar gagal dimuat. Muat ulang halaman.');delete sets[v]});return s}
+function near(s,i){for(let d=0;d<=N/2;d++){const a=s.im[(i+d)%N];if(a)return a;const b=s.im[(i-d+N)%N];if(b)return b}}
+function size(c){const d=Math.min(devicePixelRatio||1,2),w=Math.round(stage.clientWidth*d),h=Math.round(stage.clientHeight*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return d}
+function drawP(){const d=size(c2),W=c2.width,H=c2.height,s=load(view),i=((Math.round(ang)%N)+N)%N,im=near(s,i);g2.fillStyle='#171513';g2.fillRect(0,0,W,H);if(!im)return;
+ const fit=view==='close'?Math.max(H/im.height,Math.min(W/im.width,H/im.height*1.25)):Math.max(H/im.height,Math.min(W/im.width/.62,H/im.height)),k=Math.min(fit,view==='close'?1e9:W/im.width/.56)*zoom,w=im.width*k,h=im.height*k;
+ const mx=Math.max(0,(w-W)/2),my=Math.max(0,(h-H)/2);px=Math.max(-mx,Math.min(mx,px));py=Math.max(-my,Math.min(my,py));
+ const x=(W-w)/2+px,y=(H-h)/2+py;g2.imageSmoothingQuality='high';g2.drawImage(im,x,y,w,h);
+ if(w<W+2){const f=Math.min(w*(view==='close'?.18:.1),160*d);for(const[a,b]of[[x,x+f],[x+w,x+w-f]]){const q=g2.createLinearGradient(a,0,b,0);q.addColorStop(0,'#171513');q.addColorStop(1,'rgba(23,21,19,0)');g2.fillStyle=q;g2.fillRect(Math.min(a,b),0,f,H)}}}
+/* rumah: panorama. arah chandelier dihitung dari koordinat model */
+const T=[2.59,21.315],VP={living:[[3.9,18.75,1.55],[2,22],5.0],under:[[1.55,21.75,1.55],[2.6,20.6],5.6],dining:[[2.3,24.45,1.55],[2.6,20],4.9],mezz:[[5.55,22.6,5.55],[2.6,21.3],5.1]};
+const start={living:.74,under:.78,dining:.72,mezz:1};
+let yaw=0,pit=0,fov=88,vy=0,vp=0,GL,prog,tex={},cur=null,want=null;
+function dir(k){const[p,t,z]=VP[k],a=Math.atan2(T[1]-p[1],T[0]-p[0]),b=Math.atan2(t[1]-p[1],t[0]-p[0]);let y=b-a;y=Math.atan2(Math.sin(y),Math.cos(y));return[y,Math.atan2(z-p[2],Math.hypot(T[0]-p[0],T[1]-p[1]))]}
+function glInit(){if(GL!==undefined)return GL;GL=glc.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});if(!GL)return GL=null;
+ const sh=(t,s)=>{const o=GL.createShader(t);GL.shaderSource(o,s);GL.compileShader(o);if(!GL.getShaderParameter(o,GL.COMPILE_STATUS))throw Error(GL.getShaderInfoLog(o));return o};prog=GL.createProgram();
+ GL.attachShader(prog,sh(GL.VERTEX_SHADER,`#version 300 es
+ out vec2 v;void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);v=p;gl_Position=vec4(p,0,1);}`));
+ GL.attachShader(prog,sh(GL.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;in vec2 v;out vec4 o;uniform sampler2D t;uniform vec4 c;
+ void main(){vec3 d=normalize(vec3(v.x*c.z*c.w,v.y*c.z,1.));float s=sin(c.y),k=cos(c.y);d=vec3(d.x,d.y*k+d.z*s,d.z*k-d.y*s);
+ float l=atan(d.x,d.z)+c.x;o=vec4(textureLod(t,vec2(l/6.28318530718+.5,.5-asin(clamp(d.y,-1.,1.))/3.14159265359),0.).rgb,1);}`));
+ GL.linkProgram(prog);GL.useProgram(prog);GL.bindVertexArray(GL.createVertexArray());return GL}
+glc.addEventListener('webglcontextlost',e=>{e.preventDefault();GL=undefined;tex={};cur=null;say('Tampilan 3D terhenti. Muat ulang halaman.')});
+const pim={};
+function pano(k){want=k;if(tex[k]){cur=k;dirty=true;hint();return}say('Memuat ruangan');
+ const up=im=>{if(!glInit())return say('Browser ini tidak mendukung tampilan 360. Coba Chrome, Edge, atau Safari terbaru.');const m=GL.getParameter(GL.MAX_TEXTURE_SIZE);let s=im;if(im.width>m){s=document.createElement('canvas');s.width=m;s.height=m/2;s.getContext('2d').drawImage(im,0,0,m,m/2)}
+  const t=GL.createTexture();GL.bindTexture(GL.TEXTURE_2D,t);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,GL.LINEAR);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,GL.LINEAR);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_S,GL.REPEAT);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_T,GL.CLAMP_TO_EDGE);GL.texImage2D(GL.TEXTURE_2D,0,GL.RGB8,GL.RGB,GL.UNSIGNED_BYTE,s);
+  tex[k]=t;const ks=Object.keys(tex);if(ks.length>3){const x=ks.find(q=>q!==k&&q!==cur);GL.deleteTexture(tex[x]);delete tex[x]}if(want===k){cur=k;dirty=true;hint()}};
+ if(pim[k])return up(pim[k]);const im=new Image();im.onload=()=>{pim[k]=im;if(want===k)up(im)};im.onerror=()=>{if(want===k)say('Gambar ruangan gagal dimuat. Muat ulang halaman.')};im.src=k+'.webp'}
+function drawR(){if(!cur||!tex[cur])return;size(glc);const a=glc.width/glc.height;GL.viewport(0,0,glc.width,glc.height);GL.bindTexture(GL.TEXTURE_2D,tex[cur]);GL.uniform4f(GL.getUniformLocation(prog,'c'),yaw,pit,Math.tan(vf()/2),a);GL.drawArrays(GL.TRIANGLES,0,3)}
+const vf=()=>{const a=stage.clientWidth/stage.clientHeight,f=fov*Math.PI/180;return a>1.8?2*Math.atan(Math.tan(f/2)*1.8/a):f};
+function face(k,f){const[y,p]=dir(k);yaw=y;pit=p*(f??start[k]);fov=f?64:88;vy=vp=0;dirty=true}
+/* input */
+const P=new Map();let pd=0;
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);stage.classList.add('drag');vel=vy=vp=0;if(auto)setAuto(false);if(P.size===2){const[a,b]=[...P.values()];pd=Math.hypot(a[0]-b[0],a[1]-b[1])}});
+stage.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];P.set(e.pointerId,[e.clientX,e.clientY]);if(!used[mode]&&Math.abs(dx)+Math.abs(dy)>1){used[mode]=1;hint()}
+ if(P.size===2){const[a,b]=[...P.values()],n=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zoomBy(n/pd);pd=n;return}
+ if(mode==='produk'){const k=N/Math.min(900,stage.clientWidth*1.4);vel=dx*k;ang+=vel;if(zoom>1)py+=dy*Math.min(devicePixelRatio||1,2)}else{const k=vf()/stage.clientHeight;vy=-dx*k;vp=dy*k;yaw+=vy;pit=cl(pit+vp)}dirty=true});
+const cl=p=>Math.max(-1.5,Math.min(1.5,p)),end=e=>{P.delete(e.pointerId);pd=0;if(!P.size)stage.classList.remove('drag')};stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+function zoomBy(k){if(mode==='produk')zoom=Math.max(1,Math.min(3.5,zoom*k));else fov=Math.max(28,Math.min(95,fov/k));dirty=true}
+stage.addEventListener('wheel',e=>{e.preventDefault();zoomBy(Math.exp(-e.deltaY*.0012))},{passive:false});
+stage.addEventListener('keydown',e=>{const s={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(s){e.preventDefault();if(mode==='produk'){ang+=s[0];py+=s[1]*40}else{yaw+=s[0]*.09;pit=cl(pit+s[1]*.09)}dirty=true}else if(e.key==='+'||e.key==='=')zoomBy(1.15);else if(e.key==='-')zoomBy(1/1.15)});
+function pick(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(id).children)x.setAttribute('aria-pressed',x===b);fn(b.dataset.v)})}
+function setAuto(v){auto=v;$('#auto').setAttribute('aria-pressed',v);$('#auto').textContent=v?'Hentikan putaran':'Putar otomatis';last=null;dirty=true}
+pick('#mode',v=>{mode=v;const r=v==='rumah';c2.hidden=r;glc.hidden=!r;$('#ctlP').hidden=r;$('#ctlR').hidden=!r;setAuto(false);vel=vy=vp=0;if(r){if(!cur)face(spot);pano(time+'_'+spot)}else hint();dirty=true});
+pick('#views',v=>{view=v;zoom=1;px=py=0;const s=load(v);if(s.ok<N)say('Memuat gambar');else hint();dirty=true});
+pick('#spots',v=>{spot=v;face(v);pano(time+'_'+v)});pick('#time',v=>{time=v;pano(v+'_'+spot)});
+$('#auto').onclick=()=>setAuto(!auto);$('#aim').onclick=()=>face(spot,1);
+if(document.documentElement.requestFullscreen)$('#fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>say('Layar penuh tidak diizinkan di sini.',2500));else $('#fs').hidden=true;
+document.addEventListener('fullscreenchange',()=>{$('#fs').textContent=document.fullscreenElement?'Keluar layar penuh':'Layar penuh';dirty=true});
+new ResizeObserver(()=>dirty=true).observe(stage);
+function tick(t){if(mode==='produk'){if(auto){if(last!==null)ang+=(t-last)/1000*6;last=t;dirty=true}else if(!P.size&&Math.abs(vel)>.02){ang+=vel;vel*=.93;dirty=true}}else if(!P.size&&Math.hypot(vy,vp)>.0002){yaw+=vy;pit=cl(pit+vp);vy*=.92;vp*=.92;dirty=true}
+ if(dirty){dirty=false;mode==='produk'?drawP():drawR()}requestAnimationFrame(tick)}
+say('Memuat gambar');load('full');requestAnimationFrame(tick);
+</script></body></html>
