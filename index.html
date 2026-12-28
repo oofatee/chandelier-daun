@@ -43,11 +43,11 @@ let mode='produk',view='full',spot='living',time='malam',auto=false,used={},dirt
 function say(t,ms){clearTimeout(mt);msg.textContent=t;msg.classList.toggle('off',!t);if(ms)mt=setTimeout(()=>msg.classList.add('off'),ms)}
 function hint(){if(used[mode])say('');else say(mode==='produk'?'Geser untuk memutar':'Geser untuk melihat sekeliling')}
 /* produk: 72 frame per sudut */
-const PARTS={full:['full-1.json'],below:['below-1.json'],close:['close-1.json','close-2.json','close-3.json']},sets={};let ang=0,vel=0,zoom=1,px=0,py=0,last=null;
+const sets={};let ang=0,vel=0,zoom=1,px=0,py=0,last=null;
 function load(v){if(sets[v])return sets[v];const s=sets[v]={im:[],ok:0,bad:0};
  const order=[...Array(N).keys()].sort((a,b)=>(a%8?1:0)-(b%8?1:0)||a-b);let k=0;
- const next=()=>{if(k>=N)return;const i=order[k++],im=new Image();im.onload=()=>{s.im[i]=im;s.ok++;if(v===view&&mode==='produk'){dirty=true;if(s.ok+s.bad===N)(s.bad?say(s.bad+' gambar gagal dimuat. Muat ulang halaman.'):hint())}next()};im.onerror=()=>{s.bad++;if(s.ok+s.bad===N&&v===view)say('Sebagian gambar gagal dimuat. Muat ulang halaman.');next()};const u=Uint8Array.from(atob(s.b[i]),c=>c.charCodeAt(0));s.b[i]=0;im.src=URL.createObjectURL(new Blob([u],{type:'image/webp'}))};
- Promise.all(PARTS[v].map(p=>fetch(p).then(r=>{if(!r.ok)throw 0;return r.json()}))).then(d=>{s.b=d.flat();for(let j=0;j<8;j++)next()}).catch(()=>{if(v===view&&mode==='produk')say('Gambar gagal dimuat. Muat ulang halaman.');delete sets[v]});return s}
+ const next=()=>{if(k>=N)return;const i=order[k++],im=new Image();im.onload=()=>{s.im[i]=im;s.ok++;if(v===view&&mode==='produk'){dirty=true;if(s.ok+s.bad===N)(s.bad?say(s.bad+' gambar gagal dimuat. Muat ulang halaman.'):hint())}next()};im.onerror=()=>{s.bad++;if(s.ok+s.bad===N&&v===view)say('Sebagian gambar gagal dimuat. Muat ulang halaman.');next()};im.src=(v==='close'?(i<36?'close-a':'close-b'):v)+'/'+v+'_'+String(i).padStart(3,'0')+'.webp'};
+ for(let j=0;j<8;j++)next();return s}
 function near(s,i){for(let d=0;d<=N/2;d++){const a=s.im[(i+d)%N];if(a)return a;const b=s.im[(i-d+N)%N];if(b)return b}}
 function size(c){const d=Math.min(devicePixelRatio||1,2),w=Math.round(stage.clientWidth*d),h=Math.round(stage.clientHeight*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}return d}
 function drawP(){const d=size(c2),W=c2.width,H=c2.height,s=load(view),i=((Math.round(ang)%N)+N)%N,im=near(s,i);g2.fillStyle='#171513';g2.fillRect(0,0,W,H);if(!im)return;
@@ -75,7 +75,7 @@ function pano(k){want=k;if(tex[k]){cur=k;dirty=true;hint();return}say('Memuat ru
  const up=im=>{if(!glInit())return say('Browser ini tidak mendukung tampilan 360. Coba Chrome, Edge, atau Safari terbaru.');const m=GL.getParameter(GL.MAX_TEXTURE_SIZE);let s=im;if(im.width>m){s=document.createElement('canvas');s.width=m;s.height=m/2;s.getContext('2d').drawImage(im,0,0,m,m/2)}
   const t=GL.createTexture();GL.bindTexture(GL.TEXTURE_2D,t);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,GL.LINEAR);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,GL.LINEAR);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_S,GL.REPEAT);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_T,GL.CLAMP_TO_EDGE);GL.texImage2D(GL.TEXTURE_2D,0,GL.RGB8,GL.RGB,GL.UNSIGNED_BYTE,s);
   tex[k]=t;const ks=Object.keys(tex);if(ks.length>3){const x=ks.find(q=>q!==k&&q!==cur);GL.deleteTexture(tex[x]);delete tex[x]}if(want===k){cur=k;dirty=true;hint()}};
- if(pim[k])return up(pim[k]);const im=new Image();im.onload=()=>{pim[k]=im;if(want===k)up(im)};im.onerror=()=>{if(want===k)say('Gambar ruangan gagal dimuat. Muat ulang halaman.')};im.src=k+'.webp'}
+ if(pim[k])return up(pim[k]);const im=new Image();im.onload=()=>{pim[k]=im;if(want===k)up(im)};im.onerror=()=>{if(want===k)say('Gambar ruangan gagal dimuat. Muat ulang halaman.')};im.src='pano/'+k+'.webp'}
 function drawR(){if(!cur||!tex[cur])return;size(glc);const a=glc.width/glc.height;GL.viewport(0,0,glc.width,glc.height);GL.bindTexture(GL.TEXTURE_2D,tex[cur]);GL.uniform4f(GL.getUniformLocation(prog,'c'),yaw,pit,Math.tan(vf()/2),a);GL.drawArrays(GL.TRIANGLES,0,3)}
 const vf=()=>{const a=stage.clientWidth/stage.clientHeight,f=fov*Math.PI/180;return a>1.8?2*Math.atan(Math.tan(f/2)*1.8/a):f};
 function face(k,f){const[y,p]=dir(k);yaw=y;pit=p*(f??start[k]);fov=f?64:88;vy=vp=0;dirty=true}
